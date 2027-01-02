@@ -75,9 +75,7 @@ fn bench_detect(events: usize) {
     let now = Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap();
     let pack = starter_rule_pack(now);
     let mut engine = CorrelationEngine::new();
-    engine
-        .load_rules(&pack.rules, &BTreeMap::new())
-        .expect("starter pack compiles");
+    engine.load_rules(&pack.rules, &BTreeMap::new());
     let started = Instant::now();
     let mut fired = 0usize;
     for i in 0..events {
