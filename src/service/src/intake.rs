@@ -126,13 +126,8 @@ impl WakelineService {
         let now = self.now();
         let canon = path.to_string_lossy().to_string();
 
-        let initial_read = read_file_from_offset(path, 0)?;
-        let sample_refs: Vec<&str> = initial_read
-            .lines
-            .iter()
-            .take(25)
-            .map(String::as_str)
-            .collect();
+        let sampled = sample_file_lines(path, 25)?;
+        let sample_refs: Vec<&str> = sampled.iter().map(String::as_str).collect();
         let detected = detect_format(&sample_refs).parser;
 
         let source = {
@@ -168,26 +163,60 @@ impl WakelineService {
             }
         };
 
-        let saved_offset = if tail_resume {
-            self.lock()?.store.get_source_offset(source.id, &canon)?
+        let (saved_offset, saved_identity) = if tail_resume {
+            self.lock()?
+                .store
+                .get_source_offset_state(source.id, &canon)?
         } else {
-            0
-        };
-
-        let tail_res = if saved_offset == 0 {
-            initial_read
-        } else {
-            read_file_from_offset(path, saved_offset)?
+            (0, String::new())
         };
         let active_parser = parser_override.unwrap_or(source.parser);
-        let summary = self.ingest_lines_internal(
-            source.id,
-            active_parser,
-            &source.timezone,
-            &tail_res.lines,
-            tail_res.file_mtime,
-            false,
-        )?;
+        let file_mtime = std::fs::metadata(path)
+            .ok()
+            .and_then(|meta| meta.modified().ok())
+            .map(DateTime::<Utc>::from);
+
+        let mut summary = IngestSummary::default();
+        let mut chunk: Vec<String> = Vec::with_capacity(512);
+        let mut first_error: Option<WakelineError> = None;
+        let tail_res = stream_file_from_offset(path, saved_offset, &saved_identity, &mut |line| {
+            chunk.push(line.to_string());
+            if chunk.len() < 512 {
+                return true;
+            }
+            match self.ingest_lines_internal(
+                source.id,
+                active_parser,
+                &source.timezone,
+                &chunk,
+                file_mtime,
+                false,
+            ) {
+                Ok(part) => {
+                    add_summary(&mut summary, &part);
+                    chunk.clear();
+                    true
+                }
+                Err(error) => {
+                    first_error = Some(error);
+                    false
+                }
+            }
+        })?;
+        if let Some(error) = first_error {
+            return Err(error);
+        }
+        if !chunk.is_empty() {
+            let part = self.ingest_lines_internal(
+                source.id,
+                active_parser,
+                &source.timezone,
+                &chunk,
+                file_mtime,
+                false,
+            )?;
+            add_summary(&mut summary, &part);
+        }
 
         {
             let guard = self.lock()?;
@@ -197,6 +226,7 @@ impl WakelineService {
                     &canon,
                     &canon,
                     tail_res.new_offset,
+                    &tail_res.file_identity,
                     now,
                 )?;
             }
@@ -555,6 +585,15 @@ pub(crate) fn build_parse_context(
         redactor: state.redactor.clone(),
         enricher: LocalEnricher::new(assets, default_cidrs, watchlists),
     })
+}
+
+fn add_summary(total: &mut IngestSummary, part: &IngestSummary) {
+    total.lines_read += part.lines_read;
+    total.inserted_events += part.inserted_events;
+    total.duplicate_events += part.duplicate_events;
+    total.malformed_events += part.malformed_events;
+    total.dropped_events += part.dropped_events;
+    total.alerts_raised += part.alerts_raised;
 }
 
 pub(crate) fn reload_engine(state: &mut ServiceState) -> Result<()> {

@@ -21,7 +21,10 @@ mod files;
 mod listeners;
 mod queue;
 
-pub use files::{expand_directory_glob, read_file_from_offset, TailReadResult};
+pub use files::{
+    expand_directory_glob, file_identity, sample_file_lines, stream_file_from_offset,
+    TailReadResult,
+};
 pub use listeners::{
     start_http_jsonl_loopback_listener, start_tcp_loopback_listener, start_udp_loopback_listener,
     LoopbackListenerHandle,
@@ -87,6 +90,16 @@ mod tests {
         assert!(matches!(err, WakelineError::LoopbackOnly { .. }));
     }
 
+    fn collect(path: &Path, offset: u64, identity: &str) -> (Vec<String>, TailReadResult) {
+        let mut lines = Vec::new();
+        let result = stream_file_from_offset(path, offset, identity, &mut |line| {
+            lines.push(line.to_string());
+            true
+        })
+        .unwrap();
+        (lines, result)
+    }
+
     #[test]
     fn file_tail_resumes_from_offset_and_detects_rotation() {
         let mut tmp = tempfile::NamedTempFile::new().unwrap();
@@ -94,14 +107,14 @@ mod tests {
         writeln!(tmp, "second").unwrap();
         tmp.flush().unwrap();
 
-        let r1 = read_file_from_offset(tmp.path(), 0).unwrap();
-        assert_eq!(r1.lines, vec!["first", "second"]);
+        let (lines, r1) = collect(tmp.path(), 0, "");
+        assert_eq!(lines, vec!["first", "second"]);
         assert!(!r1.rotated);
 
         writeln!(tmp, "third").unwrap();
         tmp.flush().unwrap();
-        let r2 = read_file_from_offset(tmp.path(), r1.new_offset).unwrap();
-        assert_eq!(r2.lines, vec!["third"]);
+        let (lines, r2) = collect(tmp.path(), r1.new_offset, &r1.file_identity);
+        assert_eq!(lines, vec!["third"]);
 
         let f = std::fs::File::create(tmp.path()).unwrap();
         drop(f);
@@ -112,8 +125,8 @@ mod tests {
         writeln!(f2, "fresh").unwrap();
         f2.flush().unwrap();
 
-        let r3 = read_file_from_offset(tmp.path(), r2.new_offset).unwrap();
+        let (lines, r3) = collect(tmp.path(), r2.new_offset, &r2.file_identity);
         assert!(r3.rotated);
-        assert_eq!(r3.lines, vec!["fresh"]);
+        assert_eq!(lines, vec!["fresh"]);
     }
 }

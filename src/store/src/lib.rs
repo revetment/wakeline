@@ -38,10 +38,12 @@ use helpers::*;
 
 const MIGRATION_0001: &str = include_str!("../migrations/0001_initial.sql");
 const MIGRATION_0002: &str = include_str!("../migrations/0002_summary_index.sql");
+const MIGRATION_0003: &str = include_str!("../migrations/0003_source_file_identity.sql");
 
 const MIGRATIONS: &[(u32, &str, &str)] = &[
     (1, "0001_initial", MIGRATION_0001),
     (2, "0002_summary_index", MIGRATION_0002),
+    (3, "0003_source_file_identity", MIGRATION_0003),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
