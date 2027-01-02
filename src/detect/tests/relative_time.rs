@@ -10,7 +10,8 @@ use wakeline_core::{DetectionRule, NormalizedEvent, RuleKind, Severity};
 use wakeline_detect::CorrelationEngine;
 
 fn t0() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).expect("fixed instant")
+    Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0)
+        .expect("fixed instant")
 }
 
 fn event(id: i64, ts: DateTime<Utc>) -> NormalizedEvent {

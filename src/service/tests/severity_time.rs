@@ -10,7 +10,8 @@ use wakeline_core::{DetectionRule, FixedClock, ParserKind, RuleKind, Severity};
 use wakeline_service::WakelineService;
 
 fn t0() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).expect("fixed instant")
+    Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0)
+        .expect("fixed instant")
 }
 
 fn service() -> WakelineService {
@@ -31,11 +32,7 @@ fn messages(service: &WakelineService, query: &str) -> Vec<String> {
     let found = service
         .search(query, None, None, None, 100, 0)
         .expect("search");
-    let mut names: Vec<String> = found
-        .events
-        .iter()
-        .map(|ev| ev.message.clone())
-        .collect();
+    let mut names: Vec<String> = found.events.iter().map(|ev| ev.message.clone()).collect();
     names.sort();
     names
 }

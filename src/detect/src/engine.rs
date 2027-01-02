@@ -70,10 +70,14 @@ impl CorrelationEngine {
         out
     }
 
-    pub fn evaluate_event(&mut self, event: &NormalizedEvent) -> Vec<FiredDetection> {
+    pub fn evaluate_event(
+        &mut self,
+        event: &NormalizedEvent,
+        now: DateTime<Utc>,
+    ) -> Vec<FiredDetection> {
         let mut fired = Vec::new();
         for comp in self.rules.values_mut() {
-            if let Some(hit) = evaluate_single(comp, event) {
+            if let Some(hit) = evaluate_single(comp, event, now) {
                 fired.push(hit);
             }
         }
@@ -187,6 +191,7 @@ fn resolve_key(event: &NormalizedEvent, key_field: Option<&str>) -> String {
 fn evaluate_single(
     comp: &mut CompiledDetection,
     event: &NormalizedEvent,
+    now: DateTime<Utc>,
 ) -> Option<FiredDetection> {
     let ev_epoch = event.event_ts.timestamp();
     match &comp.rule.logic {
@@ -197,7 +202,7 @@ fn evaluate_single(
             ..
         } => {
             let expr = comp.primary_expr.as_ref()?;
-            if !matches_event(expr, event, event.event_ts) {
+            if !matches_event(expr, event, now) {
                 return None;
             }
             let key = resolve_key(event, group_key.as_deref());
@@ -258,7 +263,7 @@ fn evaluate_single(
                 .map(|(idx, _, _)| *idx)
                 .unwrap_or(0);
 
-            if matches_event(&comp.step_exprs[current_step], event, event.event_ts) {
+            if matches_event(&comp.step_exprs[current_step], event, now) {
                 let entry = comp
                     .state
                     .sequences
@@ -287,7 +292,7 @@ fn evaluate_single(
                         });
                     }
                 }
-            } else if current_step > 0 && matches_event(&comp.step_exprs[0], event, event.event_ts)
+            } else if current_step > 0 && matches_event(&comp.step_exprs[0], event, now)
             {
                 comp.state
                     .sequences
@@ -305,7 +310,7 @@ fn evaluate_single(
             ..
         } => {
             let expr = comp.primary_expr.as_ref()?;
-            if !matches_event(expr, event, event.event_ts) {
+            if !matches_event(expr, event, now) {
                 return None;
             }
             let key = resolve_key(event, group_key.as_deref());
@@ -359,7 +364,7 @@ fn evaluate_single(
             ..
         } => {
             let expr = comp.primary_expr.as_ref()?;
-            if !matches_event(expr, event, event.event_ts) {
+            if !matches_event(expr, event, now) {
                 return None;
             }
             let val = event_field_str(event, value_field)?;
@@ -383,7 +388,7 @@ fn evaluate_single(
 
         RuleKind::Absence { group_key, .. } => {
             let expr = comp.primary_expr.as_ref()?;
-            if matches_event(expr, event, event.event_ts) {
+            if matches_event(expr, event, now) {
                 if let Some(key) = event_field_str(event, group_key) {
                     comp.state.last_seen_by_key.insert(key, ev_epoch);
                 }
@@ -399,7 +404,7 @@ fn evaluate_single(
             ..
         } => {
             let expr = comp.primary_expr.as_ref()?;
-            if !matches_event(expr, event, event.event_ts) {
+            if !matches_event(expr, event, now) {
                 return None;
             }
             let key = event_field_str(event, group_key)?;
@@ -446,6 +451,7 @@ fn evaluate_single(
 pub fn dry_run_rule(
     rule: &DetectionRule,
     events: &[NormalizedEvent],
+    now: DateTime<Utc>,
 ) -> Result<Vec<FiredDetection>> {
     let mut probe = rule.clone();
     probe.enabled = true;
@@ -464,7 +470,7 @@ pub fn dry_run_rule(
 
     let mut out = Vec::new();
     for ev in &ordered {
-        out.extend(engine.evaluate_event(ev));
+        out.extend(engine.evaluate_event(ev, now));
     }
     Ok(out)
 }

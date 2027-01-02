@@ -113,7 +113,7 @@ mod tests {
                 "ssh_login",
                 "failure",
             );
-            firings += engine.evaluate_event(&ev).len();
+            firings += engine.evaluate_event(&ev, ev.event_ts).len();
         }
         assert_eq!(firings, 1, "must fire exactly once during burst");
 
@@ -127,7 +127,7 @@ mod tests {
                 "ssh_login",
                 "failure",
             );
-            second_firings += engine.evaluate_event(&ev).len();
+            second_firings += engine.evaluate_event(&ev, ev.event_ts).len();
         }
         assert_eq!(second_firings, 1, "must fire again after window passes");
     }
@@ -162,17 +162,20 @@ mod tests {
         engine1.load_rules(std::slice::from_ref(&rule), &BTreeMap::new());
 
         assert!(engine1
-            .evaluate_event(&sample_event(1, t0, "203.0.113.7", "ssh_login", "success"))
+            .evaluate_event(&sample_event(1, t0, "203.0.113.7", "ssh_login", "success"), t0)
             .is_empty());
 
         assert!(engine1
-            .evaluate_event(&sample_event(
-                2,
+            .evaluate_event(
+                &sample_event(
+                    2,
+                    t0 + Duration::seconds(10),
+                    "203.0.113.7",
+                    "ssh_login",
+                    "failure"
+                ),
                 t0 + Duration::seconds(10),
-                "203.0.113.7",
-                "ssh_login",
-                "failure"
-            ))
+            )
             .is_empty());
 
         let snapshot = engine1.export_states();
@@ -181,13 +184,16 @@ mod tests {
         let mut engine2 = CorrelationEngine::new();
         engine2.load_rules(&[rule], &snapshot);
 
-        let hits = engine2.evaluate_event(&sample_event(
-            3,
+        let hits = engine2.evaluate_event(
+            &sample_event(
+                3,
+                t0 + Duration::seconds(90),
+                "203.0.113.7",
+                "ssh_login",
+                "success",
+            ),
             t0 + Duration::seconds(90),
-            "203.0.113.7",
-            "ssh_login",
-            "success",
-        ));
+        );
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].event_ids, vec![2, 3]);
     }
@@ -237,7 +243,7 @@ mod tests {
                 "ssh_login",
                 "failure",
             );
-            fired += engine.evaluate_event(&ev).len();
+            fired += engine.evaluate_event(&ev, ev.event_ts).len();
         }
         assert_eq!(fired, 1, "the good rule should still fire once");
     }

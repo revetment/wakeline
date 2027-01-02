@@ -80,7 +80,7 @@ fn bench_detect(events: usize) {
     let mut fired = 0usize;
     for i in 0..events {
         let event = sample_event(i as i64, now);
-        fired += engine.evaluate_event(&event).len();
+        fired += engine.evaluate_event(&event, event.event_ts).len();
     }
     println!(
         "checked {events} events in {:.3}s, {fired} detections",
