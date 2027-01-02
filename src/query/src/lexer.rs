@@ -34,11 +34,12 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>> {
     let mut i = 0;
 
     while i < bytes.len() {
-        let ch = bytes[i] as char;
-        if ch.is_ascii_whitespace() {
-            i += 1;
+        let head = input[i..].chars().next().expect("i is within input");
+        if head.is_whitespace() {
+            i += head.len_utf8();
             continue;
         }
+        let ch = bytes[i] as char;
         let start = i;
         match ch {
             '(' => {
@@ -173,6 +174,13 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>> {
                         buf.push(':');
                         i += 1;
                     }
+                }
+                if buf.is_empty() {
+                    return Err(WakelineError::QuerySyntax {
+                        position: start,
+                        reason: "unexpected character".to_string(),
+                        fix: "Remove the character or replace it with a letter.".to_string(),
+                    });
                 }
                 tokens.push(Token {
                     kind: TokenKind::Word(buf),
