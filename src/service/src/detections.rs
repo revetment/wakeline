@@ -8,6 +8,7 @@ use super::*;
 
 impl WakelineService {
     pub fn upsert_rule(&self, actor: &str, rule: &DetectionRule) -> Result<DetectionRule> {
+        validate_rule(rule)?;
         let now = self.now();
         let mut guard = self.lock()?;
         let saved = guard.store.upsert_rule(rule, now)?;
@@ -32,6 +33,10 @@ impl WakelineService {
     pub fn set_rule_enabled(&self, actor: &str, id: i64, enabled: bool) -> Result<()> {
         let now = self.now();
         let mut guard = self.lock()?;
+        if enabled {
+            let rule = guard.store.get_rule(id)?;
+            validate_rule(&rule)?;
+        }
         guard.store.set_rule_enabled(id, enabled, now)?;
         reload_engine(&mut guard)?;
         guard.store.append_audit(

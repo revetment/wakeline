@@ -510,6 +510,7 @@ impl WakelineService {
             enabled_sources,
             enabled_rules,
             network_listeners_active,
+            rule_load_errors: guard.engine.load_failures().to_vec(),
         })
     }
 }

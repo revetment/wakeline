@@ -560,7 +560,8 @@ pub(crate) fn build_parse_context(
 pub(crate) fn reload_engine(state: &mut ServiceState) -> Result<()> {
     let rules = state.store.list_rules()?;
     let states = state.store.load_all_rule_states()?;
-    state.engine.load_rules(&rules, &states)
+    state.engine.load_rules(&rules, &states);
+    Ok(())
 }
 
 pub(crate) fn handle_fired_detection(

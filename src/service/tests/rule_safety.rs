@@ -82,6 +82,12 @@ fn a_bad_stored_rule_does_not_stop_startup() {
         names(&service).iter().any(|n| n == "Stored Broken Rule"),
         "the stored rule should still be listed"
     );
+    let report = service.doctor().expect("doctor report");
+    let failures = &report.rule_load_errors;
+    assert!(
+        failures.iter().any(|e| e.contains("Stored Broken Rule")),
+        "doctor should report the skipped rule: {failures:?}"
+    );
 }
 
 #[test]

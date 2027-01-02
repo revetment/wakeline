@@ -15,6 +15,7 @@ pub(crate) struct CompiledDetection {
 
 pub struct CorrelationEngine {
     rules: BTreeMap<i64, CompiledDetection>,
+    load_failures: Vec<String>,
 }
 
 impl Default for CorrelationEngine {
@@ -27,6 +28,7 @@ impl CorrelationEngine {
     pub fn new() -> Self {
         Self {
             rules: BTreeMap::new(),
+            load_failures: Vec::new(),
         }
     }
 
@@ -34,17 +36,28 @@ impl CorrelationEngine {
         &mut self,
         rules: &[DetectionRule],
         persisted_states: &BTreeMap<i64, String>,
-    ) -> Result<()> {
+    ) {
         self.rules.clear();
+        self.load_failures.clear();
         for rule in rules.iter().filter(|r| r.enabled) {
             let state = persisted_states
                 .get(&rule.id)
                 .and_then(|s| serde_json::from_str::<PersistedRuleState>(s).ok())
                 .unwrap_or_default();
-            let compiled = compile_rule(rule.clone(), state)?;
-            self.rules.insert(rule.id, compiled);
+            match compile_rule(rule.clone(), state) {
+                Ok(compiled) => {
+                    self.rules.insert(rule.id, compiled);
+                }
+                Err(e) => {
+                    self.load_failures
+                        .push(format!("rule '{}': {e}", rule.name));
+                }
+            }
         }
-        Ok(())
+    }
+
+    pub fn load_failures(&self) -> &[String] {
+        &self.load_failures
     }
 
     pub fn export_states(&self) -> BTreeMap<i64, String> {
@@ -118,6 +131,10 @@ impl CorrelationEngine {
         }
         out
     }
+}
+
+pub fn validate_rule(rule: &DetectionRule) -> Result<()> {
+    compile_rule(rule.clone(), PersistedRuleState::default()).map(|_| ())
 }
 
 pub(crate) fn compile_rule(
@@ -433,7 +450,14 @@ pub fn dry_run_rule(
     let mut probe = rule.clone();
     probe.enabled = true;
     let mut engine = CorrelationEngine::new();
-    engine.load_rules(&[probe], &BTreeMap::new())?;
+    engine.load_rules(&[probe], &BTreeMap::new());
+    if let Some(failure) = engine.load_failures().first() {
+        return Err(WakelineError::validation(
+            "rule.query",
+            failure.clone(),
+            "Fix the rule query and try again.",
+        ));
+    }
 
     let mut ordered = events.to_vec();
     ordered.sort_by_key(|e| (e.event_ts, e.id));
