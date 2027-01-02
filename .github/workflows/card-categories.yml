@@ -1,0 +1,135 @@
+name: Card categories
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+
+permissions:
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label from the linked issue and the changed paths
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          API = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+          TOKEN = os.environ["GH_TOKEN"]
+          REPO = os.environ["REPOSITORY"]
+          PR = int(os.environ["PR_NUMBER"])
+
+          PREFIXES = {
+              "src/core/": "core",
+              "src/store/": "store",
+              "src/ingest/": "ingest",
+              "src/parse/": "parse",
+              "src/detect/": "detect",
+              "src/service/": "service",
+              "src/query/": "query",
+              "src/report/": "report",
+              "src/notify/": "notify",
+              "src/ui/": "ui",
+              "src/gui/": "gui",
+              "src/tui/": "tui",
+              "src/cli/": "cli",
+              "docs/": "docs",
+              "packaging/": "packaging",
+              "assets/": "packaging",
+          }
+
+          def area_for(path):
+              for prefix, area in PREFIXES.items():
+                  if path.startswith(prefix):
+                      return area
+              if "/" not in path and path.endswith(".md"):
+                  return "docs"
+              return None
+
+          def call(method, path, body=None):
+              data = json.dumps(body).encode("utf-8") if body is not None else None
+              request = urllib.request.Request(
+                  API + path,
+                  data=data,
+                  method=method,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": "Bearer " + TOKEN,
+                      "X-GitHub-Api-Version": "2022-11-28",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=60) as response:
+                      payload = response.read().decode("utf-8")
+                      return json.loads(payload) if payload else None
+              except urllib.error.HTTPError as error:
+                  print("Failed:", method, path, error.code)
+                  return None
+
+          pull = call("GET", f"/repos/{REPO}/pulls/{PR}") or {}
+          body = pull.get("body") or ""
+          linked = [int(n) for n in re.findall(r"(?i)\b(?:fixes|closes|resolves)\s+#(\d+)", body)]
+
+          category = None
+          for number in linked:
+              issue = call("GET", f"/repos/{REPO}/issues/{number}")
+              if not issue or "pull_request" in issue:
+                  continue
+              names = [label.get("name", "") for label in issue.get("labels", [])]
+              if "bug" not in names:
+                  continue
+              milestone = issue.get("milestone") or {}
+              title = milestone.get("title")
+              if title is None:
+                  category = "For Uncommitted Bug"
+              elif title == "Backlog":
+                  category = "For Backlog Bug"
+              else:
+                  category = "For Milestone Bug"
+              break
+
+          areas = set()
+          page = 1
+          while True:
+              files = call("GET", f"/repos/{REPO}/pulls/{PR}/files?per_page=100&page={page}") or []
+              if not files:
+                  break
+              for entry in files:
+                  area = area_for(entry.get("filename", ""))
+                  if area:
+                      areas.add(area)
+              page += 1
+              if len(files) < 100:
+                  break
+
+          desired = set()
+          if category:
+              desired.add(category)
+          for area in sorted(areas):
+              desired.add("Domain: " + area)
+
+          current = call("GET", f"/repos/{REPO}/issues/{PR}/labels?per_page=100") or []
+          current_names = {label.get("name", "") for label in current}
+          managed = {name for name in current_names if name.startswith("For ") or name.startswith("Domain: ")}
+          for name in sorted(managed - desired):
+              call("DELETE", f"/repos/{REPO}/issues/{PR}/labels/" + urllib.parse.quote(name, safe=""))
+          missing = sorted(desired - current_names)
+          if missing:
+              call("POST", f"/repos/{REPO}/issues/{PR}/labels", {"labels": missing})
+          print("Labels set to:", ", ".join(sorted(desired)) or "(none)")
+          PY
