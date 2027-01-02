@@ -171,41 +171,26 @@ impl Redactor {
             touched.push("message".to_string());
         }
 
-        if let Some(u) = &draft.user {
-            let (clean, hit) = self.scrub_text(u);
-            if hit {
-                draft.user = Some(clean);
-                touched.push("user".to_string());
-            }
-        }
+        scrub_slot(self, &mut draft.host, "host", &mut touched);
+        scrub_slot(self, &mut draft.process, "process", &mut touched);
+        scrub_slot(self, &mut draft.user, "user", &mut touched);
+        scrub_slot(self, &mut draft.src_ip, "src_ip", &mut touched);
+        scrub_slot(self, &mut draft.dst_ip, "dst_ip", &mut touched);
+        scrub_slot(self, &mut draft.action, "action", &mut touched);
+        scrub_slot(self, &mut draft.outcome, "outcome", &mut touched);
 
         let keys: Vec<String> = draft.fields.keys().cloned().collect();
         for key in keys {
-            let key_is_secret = matches!(
-                key.to_ascii_lowercase().as_str(),
-                "password"
-                    | "passwd"
-                    | "pwd"
-                    | "secret"
-                    | "token"
-                    | "api_key"
-                    | "apikey"
-                    | "private_key"
-            );
-            if key_is_secret {
-                draft
-                    .fields
-                    .insert(key.clone(), Value::String("[REDACTED:SECRET]".to_string()));
-                touched.push(format!("fields.{key}"));
+            let Some(mut value) = draft.fields.remove(&key) else {
                 continue;
+            };
+            if is_secret_key(&key) {
+                value = Value::String("[REDACTED:SECRET]".to_string());
+                touched.push(format!("fields.{key}"));
+            } else if scrub_value(self, &mut value) {
+                touched.push(format!("fields.{key}"));
             }
-            if let Some(Value::String(val)) = draft.fields.get(&key).cloned() {
-                let (clean, hit) = self.scrub_text(&val);
-                if hit {
-                    draft.fields.insert(key.clone(), Value::String(clean));
-                    touched.push(format!("fields.{key}"));
-                }
-            }
+            draft.fields.insert(key, value);
         }
 
         if !touched.is_empty() {
@@ -239,6 +224,113 @@ pub fn passes_luhn(candidate: &str) -> bool {
         double = !double;
     }
     sum % 10 == 0
+}
+
+fn scrub_slot(
+    redactor: &Redactor,
+    slot: &mut Option<String>,
+    label: &str,
+    touched: &mut Vec<String>,
+) {
+    if let Some(value) = slot.as_ref() {
+        let (clean, hit) = redactor.scrub_text(value);
+        if hit {
+            *slot = Some(clean);
+            touched.push(label.to_string());
+        }
+    }
+}
+
+fn key_segments(key: &str) -> Vec<String> {
+    let mut spaced = String::with_capacity(key.len() + 4);
+    let mut prev_lower = false;
+    for c in key.chars() {
+        if c.is_uppercase() && prev_lower {
+            spaced.push('_');
+        }
+        spaced.push(c);
+        prev_lower = c.is_lowercase();
+    }
+    spaced
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|segment| !segment.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn is_secret_key(key: &str) -> bool {
+    let segments = key_segments(key);
+    if segments.is_empty() {
+        return false;
+    }
+    const STRONG: [&str; 8] = [
+        "secret",
+        "password",
+        "passwd",
+        "pwd",
+        "passphrase",
+        "credential",
+        "credentials",
+        "apikey",
+    ];
+    if segments.iter().any(|s| STRONG.contains(&s.as_str())) {
+        return true;
+    }
+    let last = segments.last().map(String::as_str).unwrap_or("");
+    if matches!(last, "token" | "auth" | "authorization") {
+        return true;
+    }
+    if last == "key" && segments.len() >= 2 {
+        return true;
+    }
+    let joined: String = segments.concat();
+    joined.contains("password")
+        || joined.contains("passwd")
+        || joined.contains("secret")
+        || joined.contains("passphrase")
+        || joined.contains("credential")
+        || joined.contains("apikey")
+        || joined.ends_with("token")
+}
+
+fn scrub_value(redactor: &Redactor, value: &mut Value) -> bool {
+    match value {
+        Value::String(text) => {
+            let (clean, hit) = redactor.scrub_text(text);
+            if hit {
+                *text = clean;
+            }
+            hit
+        }
+        Value::Array(items) => {
+            let mut hit_any = false;
+            for item in items {
+                if scrub_value(redactor, item) {
+                    hit_any = true;
+                }
+            }
+            hit_any
+        }
+        Value::Object(map) => {
+            let mut hit_any = false;
+            let keys: Vec<String> = map.keys().cloned().collect();
+            for key in keys {
+                if is_secret_key(&key) {
+                    map.insert(key, Value::String("[REDACTED:SECRET]".to_string()));
+                    hit_any = true;
+                    continue;
+                }
+                if let Some(inner) = map.get_mut(&key) {
+                    if scrub_value(redactor, inner) {
+                        hit_any = true;
+                    }
+                }
+            }
+            hit_any
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -292,5 +384,34 @@ mod tests {
         let (card, changed) = redactor.scrub_text("card 4111 1111 1111 1111 used");
         assert!(changed);
         assert!(card.contains("[REDACTED:CARD]"));
+    }
+
+    #[test]
+    fn secrets_nested_in_objects_and_arrays_are_redacted() {
+        let redactor = Redactor::default();
+        let mut value = serde_json::json!({
+            "auth": { "password": "hunter2", "note": "password=hunter2" },
+            "attempts": ["password=hunter2", "ok"],
+            "token_count": 3,
+            "auth_token": "tok-abc-123"
+        });
+        assert!(scrub_value(&redactor, &mut value));
+        let rendered = value.to_string();
+        assert!(!rendered.contains("hunter2"), "nested: {rendered}");
+        assert!(!rendered.contains("tok-abc-123"), "lookalike: {rendered}");
+        assert!(rendered.contains("3"), "plain numbers were harmed: {rendered}");
+    }
+
+    #[test]
+    fn harmless_keys_are_left_alone() {
+        let redactor = Redactor::default();
+        let mut value = serde_json::json!({
+            "author": "bob",
+            "token_count": 3,
+            "keyboard_layout": "us"
+        });
+        assert!(!scrub_value(&redactor, &mut value));
+        assert_eq!(value["author"], "bob");
+        assert_eq!(value["keyboard_layout"], "us");
     }
 }

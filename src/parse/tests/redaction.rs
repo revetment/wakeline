@@ -17,7 +17,7 @@ fn ctx() -> ParseContext {
 }
 
 fn rendered(draft: &ParsedEventDraft) -> String {
-    let parts = vec![
+    let parts = [
         draft.raw_line.clone(),
         draft.message.clone(),
         draft.host.clone().unwrap_or_default(),

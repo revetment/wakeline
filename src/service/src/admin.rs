@@ -280,6 +280,14 @@ impl WakelineService {
         let now = self.now();
         let mut guard = self.lock()?;
         guard.store.save_config(&bundle.config, now)?;
+        let patterns_json = serde_json::to_string(&bundle.redaction_patterns).map_err(|e| {
+            WakelineError::Serialization {
+                context: e.to_string(),
+            }
+        })?;
+        guard
+            .store
+            .save_setting_json("redaction_patterns", &patterns_json, now)?;
         for pol in &bundle.retention_policies {
             guard.store.upsert_retention_policy(pol)?;
         }

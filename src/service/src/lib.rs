@@ -108,7 +108,11 @@ impl WakelineService {
 
     fn from_store(store: SqliteStore, clock: Arc<dyn Clock>) -> Result<Self> {
         let config = store.load_config()?;
-        let redaction_patterns = Redactor::default_patterns();
+        let redaction_patterns = store
+            .load_setting_json("redaction_patterns")?
+            .and_then(|raw| serde_json::from_str::<Vec<RedactPattern>>(&raw).ok())
+            .filter(|patterns| Redactor::with_patterns(patterns).is_ok())
+            .unwrap_or_else(Redactor::default_patterns);
         let redactor = Redactor::with_patterns(&redaction_patterns)?;
 
         let now = clock.now();
