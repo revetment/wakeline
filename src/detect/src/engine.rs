@@ -292,8 +292,7 @@ fn evaluate_single(
                         });
                     }
                 }
-            } else if current_step > 0 && matches_event(&comp.step_exprs[0], event, now)
-            {
+            } else if current_step > 0 && matches_event(&comp.step_exprs[0], event, now) {
                 comp.state
                     .sequences
                     .insert(key, (1, ev_epoch, vec![event.id]));

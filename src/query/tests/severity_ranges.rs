@@ -10,8 +10,7 @@ use wakeline_core::{NormalizedEvent, Severity};
 use wakeline_query::{compile_query, matches_event, parse_query, SqlParam};
 
 fn t0() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0)
-        .expect("fixed instant")
+    Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap()
 }
 
 fn event(severity: Severity, fields: BTreeMap<String, serde_json::Value>) -> NormalizedEvent {

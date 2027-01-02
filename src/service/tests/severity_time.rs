@@ -10,8 +10,7 @@ use wakeline_core::{DetectionRule, FixedClock, ParserKind, RuleKind, Severity};
 use wakeline_service::WakelineService;
 
 fn t0() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0)
-        .expect("fixed instant")
+    Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap()
 }
 
 fn service() -> WakelineService {
