@@ -159,8 +159,7 @@ mod tests {
         };
 
         let mut engine1 = CorrelationEngine::new();
-        engine1
-            .load_rules(std::slice::from_ref(&rule), &BTreeMap::new());
+        engine1.load_rules(std::slice::from_ref(&rule), &BTreeMap::new());
 
         assert!(engine1
             .evaluate_event(&sample_event(1, t0, "203.0.113.7", "ssh_login", "success"))
