@@ -21,7 +21,10 @@ fn lex_samples() {
     ] {
         let tokens = tokenize(input).expect("tokenize should finish");
         let debug = format!("{tokens:?}");
-        assert!(!debug.contains("Word(\"\")"), "empty word produced for {input:?}");
+        assert!(
+            !debug.contains("Word(\"\")"),
+            "empty word produced for {input:?}"
+        );
     }
     for (unicode, ascii) in [
         ("level:error\u{00a0}host:web", "level:error  host:web"),
