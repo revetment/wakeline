@@ -48,8 +48,8 @@ fn names(service: &WakelineService) -> Vec<String> {
 
 #[test]
 fn a_rule_that_does_not_compile_is_not_saved() {
-    let service =
-        WakelineService::in_memory_with_clock(Arc::new(FixedClock::new(t0())));
+    let service = WakelineService::in_memory_with_clock(Arc::new(FixedClock::new(t0())))
+        .expect("open in-memory service");
     let bad = rule("Broken Query Rule", "host:web AND", true);
     let result = service.upsert_rule("test", &bad);
     assert!(
@@ -77,8 +77,7 @@ fn a_bad_stored_rule_does_not_stop_startup() {
             .upsert_rule(&rule("Stored Broken Rule", "host:web AND", true), t0())
             .expect("store the broken rule directly");
     }
-    let service = WakelineService::open(&path)
-        .expect("service should open past the bad rule");
+    let service = WakelineService::open(&path).expect("service should open past the bad rule");
     assert!(
         names(&service).iter().any(|n| n == "Stored Broken Rule"),
         "the stored rule should still be listed"
