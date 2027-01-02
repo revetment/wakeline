@@ -38,7 +38,10 @@ fn lex_samples() {
         );
     }
     let parsed = parse_query("host:web\u{2003}AND severity:high");
-    assert!(parsed.is_ok(), "unicode spaced query should parse: {parsed:?}");
+    assert!(
+        parsed.is_ok(),
+        "unicode spaced query should parse: {parsed:?}"
+    );
 }
 
 #[test]
