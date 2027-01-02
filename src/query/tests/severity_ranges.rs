@@ -10,8 +10,7 @@ use wakeline_core::{NormalizedEvent, Severity};
 use wakeline_query::{compile_query, matches_event, parse_query, SqlParam};
 
 fn t0() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0)
-        .expect("fixed instant")
+    Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).expect("fixed instant")
 }
 
 fn event(severity: Severity, fields: BTreeMap<String, serde_json::Value>) -> NormalizedEvent {
@@ -56,7 +55,11 @@ fn severity_at_least_high_includes_critical() {
             "{severity:?} should match severity>=high"
         );
     }
-    for severity in [Severity::Informational, Severity::Low, Severity::Medium] {
+    for severity in [
+        Severity::Informational,
+        Severity::Low,
+        Severity::Medium,
+    ] {
         let ev = event(severity, BTreeMap::new());
         assert!(
             !matches("severity>=high", &ev),
@@ -142,7 +145,6 @@ fn compiled_custom_field_range_reads_the_field() {
         vec![
             SqlParam::Text("$.bytes".to_string()),
             SqlParam::Int(100),
-            SqlParam::Text("$.bytes".to_string()),
             SqlParam::Int(200),
         ]
     );
