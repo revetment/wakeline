@@ -1,0 +1,14 @@
+[package]
+name = "wakeline-tui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+crossterm.workspace = true
+wakeline-core.workspace = true
+wakeline-report.workspace = true
+wakeline-service.workspace = true
+wakeline-ui.workspace = true

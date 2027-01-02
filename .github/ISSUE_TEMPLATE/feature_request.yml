@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest something new or a change
+title: "feat: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots and examples
+      description: Sketches, screenshots or links to similar tools are welcome.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched open and closed issues and did not find this
+          required: true
+        - label: I plan to look into this issue and open a pull request

@@ -1,0 +1,50 @@
+[package]
+name = "wakeline-cli"
+version.workspace = true
+edition.workspace = true
+build = "build.rs"
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "wakeline"
+path = "src/main.rs"
+
+[[bench]]
+name = "pipeline_bench"
+path = "../../benches/pipeline_bench.rs"
+harness = false
+
+[features]
+default = ["gui"]
+gui = ["dep:wakeline-gui"]
+
+[dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+clap.workspace = true
+clap_complete.workspace = true
+clap_mangen.workspace = true
+csv.workspace = true
+wakeline-core.workspace = true
+wakeline-detect.workspace = true
+wakeline-gui = { workspace = true, optional = true }
+wakeline-notify.workspace = true
+wakeline-parse.workspace = true
+wakeline-query.workspace = true
+wakeline-report.workspace = true
+wakeline-service.workspace = true
+wakeline-tui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+wakeline-ingest.workspace = true
+wakeline-store.workspace = true
+wakeline-ui.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+rusqlite.workspace = true
+tempfile.workspace = true

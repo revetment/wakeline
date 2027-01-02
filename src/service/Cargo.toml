@@ -1,0 +1,27 @@
+[package]
+name = "wakeline-service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+csv.workspace = true
+wakeline-core.workspace = true
+wakeline-detect.workspace = true
+wakeline-ingest.workspace = true
+wakeline-notify.workspace = true
+wakeline-parse.workspace = true
+wakeline-query.workspace = true
+wakeline-report.workspace = true
+wakeline-store.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

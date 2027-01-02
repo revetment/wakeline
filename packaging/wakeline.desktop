@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Wakeline
+Comment=Local-first SIEM in one SQLite file
+Exec=wakeline gui
+Icon=wakeline
+Terminal=false
+Categories=Security;System;Monitor;
+StartupNotify=true
