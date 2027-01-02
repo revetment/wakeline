@@ -5,33 +5,67 @@
 // (at your option) any later version.
 
 use super::*;
+use std::fs::Metadata;
 
 #[derive(Debug, Clone)]
 pub struct TailReadResult {
-    pub lines: Vec<String>,
     pub new_offset: u64,
     pub rotated: bool,
+    pub file_identity: String,
     pub file_mtime: Option<DateTime<Utc>>,
+    pub lines_read: usize,
 }
 
-pub fn read_file_from_offset(path: &Path, saved_offset: u64) -> Result<TailReadResult> {
+pub fn file_identity(meta: &Metadata) -> String {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        format!("unix:{}:{}", meta.dev(), meta.ino())
+    }
+    #[cfg(windows)]
+    {
+        let stamp = meta
+            .created()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| (d.as_secs(), d.subsec_nanos()));
+        match stamp {
+            Some((secs, nanos)) => format!("win:{secs}:{nanos}"),
+            None => "win:unknown".to_string(),
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        format!("other:{}", meta.len())
+    }
+}
+
+pub fn stream_file_from_offset<F>(
+    path: &Path,
+    saved_offset: u64,
+    saved_identity: &str,
+    on_line: &mut F,
+) -> Result<TailReadResult>
+where
+    F: FnMut(&str) -> bool,
+{
     let mut file = File::open(path).map_err(|e| WakelineError::io(path, &e))?;
     let meta = file.metadata().map_err(|e| WakelineError::io(path, &e))?;
     let file_len = meta.len();
     let file_mtime = meta.modified().ok().map(DateTime::<Utc>::from);
+    let identity_now = file_identity(&meta);
 
-    let (start_offset, rotated) = if file_len < saved_offset {
-        (0, true)
-    } else {
-        (saved_offset, false)
-    };
+    let identity_changed = !saved_identity.is_empty() && saved_identity != identity_now;
+    let rotated = identity_changed || file_len < saved_offset;
+    let start_offset = if rotated { 0 } else { saved_offset };
 
     file.seek(SeekFrom::Start(start_offset))
         .map_err(|e| WakelineError::io(path, &e))?;
 
-    let mut reader = BufReader::new(file);
+    let mut reader = BufReader::with_capacity(64 * 1024, file);
     let mut cursor = start_offset;
-    let mut lines = Vec::new();
+    let mut complete_offset = start_offset;
+    let mut lines_read = 0usize;
     let mut buf = String::new();
 
     loop {
@@ -43,18 +77,39 @@ pub fn read_file_from_offset(path: &Path, saved_offset: u64) -> Result<TailReadR
             break;
         }
         cursor += n as u64;
-        let clean = buf.trim_end_matches(['\r', '\n']).to_string();
-        if !clean.is_empty() {
-            lines.push(clean);
+        if !buf.ends_with('\n') {
+            break;
+        }
+        complete_offset = cursor;
+        let clean = buf.trim_end_matches(['\r', '\n']);
+        if clean.is_empty() {
+            continue;
+        }
+        lines_read += 1;
+        if !on_line(clean) {
+            break;
         }
     }
 
     Ok(TailReadResult {
-        lines,
-        new_offset: cursor,
+        new_offset: complete_offset,
         rotated,
+        file_identity: identity_now,
         file_mtime,
+        lines_read,
     })
+}
+
+pub fn sample_file_lines(path: &Path, max_lines: usize) -> Result<Vec<String>> {
+    if max_lines == 0 {
+        return Ok(Vec::new());
+    }
+    let mut lines = Vec::new();
+    stream_file_from_offset(path, 0, "", &mut |line| {
+        lines.push(line.to_string());
+        lines.len() < max_lines
+    })?;
+    Ok(lines)
 }
 
 pub fn expand_directory_glob(dir: &Path, pattern: &str) -> Result<Vec<PathBuf>> {

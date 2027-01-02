@@ -18,8 +18,8 @@ use wakeline_detect::{
     FiredDetection, RulePack, RulePackDiff,
 };
 use wakeline_ingest::{
-    bounded_intake_queue, expand_directory_glob, read_file_from_offset, IntakeReceiver,
-    IntakeSender, RawIntakeItem,
+    bounded_intake_queue, expand_directory_glob, sample_file_lines, stream_file_from_offset,
+    IntakeReceiver, IntakeSender, RawIntakeItem,
 };
 use wakeline_notify::{
     install_notifier_at, is_within_quiet_hours, notifier_status_at, sanitize_notification_text,

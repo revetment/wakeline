@@ -174,27 +174,47 @@ impl SqliteStore {
         Ok(offset.unwrap_or(0).max(0) as u64)
     }
 
+    pub fn get_source_offset_state(&self, source_id: i64, file_key: &str) -> Result<(u64, String)> {
+        let row: Option<(i64, String)> = self
+            .conn
+            .query_row(
+                "SELECT byte_offset, file_identity FROM source_offsets
+                 WHERE source_id = ?1 AND file_key = ?2",
+                params![source_id, file_key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(map_sql_err)?;
+        Ok(match row {
+            Some((offset, identity)) => (offset.max(0) as u64, identity),
+            None => (0, String::new()),
+        })
+    }
+
     pub fn save_source_offset(
         &self,
         source_id: i64,
         file_key: &str,
         file_path: &str,
         byte_offset: u64,
+        file_identity: &str,
         now: DateTime<Utc>,
     ) -> Result<()> {
         self.conn
             .execute(
-                "INSERT INTO source_offsets (source_id, file_key, file_path, byte_offset, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
+                "INSERT INTO source_offsets (source_id, file_key, file_path, byte_offset, file_identity, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                  ON CONFLICT(source_id, file_key)
                  DO UPDATE SET file_path = excluded.file_path,
                                byte_offset = excluded.byte_offset,
+                               file_identity = excluded.file_identity,
                                updated_at = excluded.updated_at",
                 params![
                     source_id,
                     file_key,
                     file_path,
                     byte_offset as i64,
+                    file_identity,
                     now.to_rfc3339()
                 ],
             )
