@@ -57,9 +57,9 @@ impl Redactor {
         vec![
             RedactPattern {
                 name: "password_kv".to_string(),
-                regex: r"(?i)\b(password|passwd|pwd|secret|api[_-]?key)\s*([=:])\s*([^\s,;]+)"
+                regex: r#"(?i)([A-Za-z0-9_-]*(?:password|passwd|pwd|secret|token|api[_-]?key)[A-Za-z0-9_-]*)(["']?)\s*([=:])\s*(["']?)([^\s,;"']+)"#
                     .to_string(),
-                replacement: "$1$2[REDACTED:SECRET]".to_string(),
+                replacement: "$1$2$3$4[REDACTED:SECRET]".to_string(),
                 require_luhn: false,
             },
             RedactPattern {
@@ -399,7 +399,10 @@ mod tests {
         let rendered = value.to_string();
         assert!(!rendered.contains("hunter2"), "nested: {rendered}");
         assert!(!rendered.contains("tok-abc-123"), "lookalike: {rendered}");
-        assert!(rendered.contains("3"), "plain numbers were harmed: {rendered}");
+        assert!(
+            rendered.contains("3"),
+            "plain numbers were harmed: {rendered}"
+        );
     }
 
     #[test]
