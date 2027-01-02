@@ -252,21 +252,17 @@ fn compile_field_range(
             params.push(SqlParam::Int(lo));
             params.push(SqlParam::Text(path));
             params.push(SqlParam::Int(hi));
-            return Ok(
-                "(CAST(json_extract(e.fields_json, ?) AS REAL) >= ? AND \
+            return Ok("(CAST(json_extract(e.fields_json, ?) AS REAL) >= ? AND \
                  CAST(json_extract(e.fields_json, ?) AS REAL) <= ?)"
-                    .to_string(),
-            );
+                .to_string());
         }
         params.push(SqlParam::Text(path.clone()));
         params.push(SqlParam::Text(low.to_string()));
         params.push(SqlParam::Text(path));
         params.push(SqlParam::Text(high.to_string()));
-        return Ok(
-            "(CAST(json_extract(e.fields_json, ?) AS TEXT) >= ? AND \
+        return Ok("(CAST(json_extract(e.fields_json, ?) AS TEXT) >= ? AND \
              CAST(json_extract(e.fields_json, ?) AS TEXT) <= ?)"
-                .to_string(),
-        );
+            .to_string());
     }
     let col = sql_column_for_field(field);
     params.push(SqlParam::Text(low.to_string()));
