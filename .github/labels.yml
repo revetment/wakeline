@@ -170,3 +170,75 @@ macos:
 linux:
   color: "FBCA04"
   description: reproduces on or concerns Linux
+
+"For Backlog Bug":
+  color: "0E8A16"
+  description: a bug sitting in the Backlog milestone
+
+"For Milestone Bug":
+  color: "5319E7"
+  description: a bug committed to a named milestone
+
+"For Uncommitted Bug":
+  color: "FBCA04"
+  description: a bug with no milestone yet
+
+"Domain: core":
+  color: "1D76DB"
+  description: changes in src/core
+
+"Domain: store":
+  color: "1D76DB"
+  description: changes in src/store
+
+"Domain: ingest":
+  color: "0E8A16"
+  description: changes in src/ingest
+
+"Domain: parse":
+  color: "5319E7"
+  description: changes in src/parse
+
+"Domain: detect":
+  color: "6F42C1"
+  description: changes in src/detect
+
+"Domain: service":
+  color: "0052CC"
+  description: changes in src/service
+
+"Domain: query":
+  color: "0075CA"
+  description: changes in src/query
+
+"Domain: report":
+  color: "0B7285"
+  description: changes in src/report
+
+"Domain: notify":
+  color: "1B6AC9"
+  description: changes in src/notify
+
+"Domain: ui":
+  color: "5B5BD6"
+  description: changes in src/ui
+
+"Domain: gui":
+  color: "2B59C3"
+  description: changes in src/gui
+
+"Domain: tui":
+  color: "1E6B52"
+  description: changes in src/tui
+
+"Domain: cli":
+  color: "364152"
+  description: changes in src/cli
+
+"Domain: packaging":
+  color: "7D5A3C"
+  description: changes in packaging and assets
+
+"Domain: docs":
+  color: "0B7285"
+  description: changes in docs and the top-level guides
