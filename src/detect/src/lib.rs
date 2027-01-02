@@ -35,7 +35,7 @@ pub struct PersistedRuleState {
 mod engine;
 mod packs;
 
-pub use engine::{dry_run_rule, CorrelationEngine};
+pub use engine::{dry_run_rule, validate_rule, CorrelationEngine};
 pub use packs::{compute_attack_coverage, starter_rule_pack, RulePack, RulePackDiff};
 
 #[cfg(test)]
@@ -102,7 +102,7 @@ mod tests {
         };
 
         let mut engine = CorrelationEngine::new();
-        engine.load_rules(&[rule], &BTreeMap::new()).unwrap();
+        engine.load_rules(&[rule], &BTreeMap::new());
 
         let mut firings = 0;
         for i in 0..8 {
@@ -160,8 +160,7 @@ mod tests {
 
         let mut engine1 = CorrelationEngine::new();
         engine1
-            .load_rules(std::slice::from_ref(&rule), &BTreeMap::new())
-            .unwrap();
+            .load_rules(std::slice::from_ref(&rule), &BTreeMap::new());
 
         assert!(engine1
             .evaluate_event(&sample_event(1, t0, "203.0.113.7", "ssh_login", "success"))
@@ -181,7 +180,7 @@ mod tests {
         drop(engine1);
 
         let mut engine2 = CorrelationEngine::new();
-        engine2.load_rules(&[rule], &snapshot).unwrap();
+        engine2.load_rules(&[rule], &snapshot);
 
         let hits = engine2.evaluate_event(&sample_event(
             3,
@@ -192,5 +191,64 @@ mod tests {
         ));
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].event_ids, vec![2, 3]);
+    }
+
+    fn threshold_rule(id: i64, name: &str, query: &str, t0: DateTime<Utc>) -> DetectionRule {
+        DetectionRule {
+            id,
+            name: name.to_string(),
+            description: String::new(),
+            severity: Severity::High,
+            logic: RuleKind::Threshold {
+                query: query.to_string(),
+                group_key: Some("src_ip".to_string()),
+                threshold: 2,
+                window_seconds: 120,
+            },
+            suppression_seconds: 120,
+            enabled: true,
+            tags: Vec::new(),
+            attack_techniques: Vec::new(),
+            author: "test".to_string(),
+            version: 1,
+            is_demo: false,
+            updated_at: t0,
+        }
+    }
+
+    #[test]
+    fn load_rules_skips_a_bad_rule_and_reports_it() {
+        let t0 = Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap();
+        let good = threshold_rule(1, "Good Rule", "action:ssh_login", t0);
+        let bad = threshold_rule(2, "Bad Rule", "host:web AND", t0);
+        let mut engine = CorrelationEngine::new();
+        engine.load_rules(&[good, bad], &BTreeMap::new());
+        assert_eq!(engine.load_failures().len(), 1);
+        assert!(
+            engine.load_failures()[0].contains("Bad Rule"),
+            "the failure should name the rule: {:?}",
+            engine.load_failures()
+        );
+        let mut fired = 0;
+        for i in 1..=3 {
+            let ev = sample_event(
+                i,
+                t0 + Duration::seconds(i * 5),
+                "198.51.100.50",
+                "ssh_login",
+                "failure",
+            );
+            fired += engine.evaluate_event(&ev).len();
+        }
+        assert_eq!(fired, 1, "the good rule should still fire once");
+    }
+
+    #[test]
+    fn validate_rule_rejects_an_unparseable_query() {
+        let t0 = Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap();
+        let good = threshold_rule(1, "Good Rule", "action:ssh_login", t0);
+        assert!(validate_rule(&good).is_ok());
+        let bad = threshold_rule(2, "Bad Rule", "host:web AND", t0);
+        assert!(validate_rule(&bad).is_err());
     }
 }

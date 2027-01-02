@@ -14,8 +14,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use wakeline_core::*;
 use wakeline_detect::{
-    compute_attack_coverage, dry_run_rule, starter_rule_pack, CorrelationEngine, FiredDetection,
-    RulePack, RulePackDiff,
+    compute_attack_coverage, dry_run_rule, starter_rule_pack, validate_rule, CorrelationEngine,
+    FiredDetection, RulePack, RulePackDiff,
 };
 use wakeline_ingest::{
     bounded_intake_queue, expand_directory_glob, read_file_from_offset, IntakeReceiver,
@@ -64,6 +64,7 @@ pub struct DoctorReport {
     pub enabled_sources: usize,
     pub enabled_rules: usize,
     pub network_listeners_active: bool,
+    pub rule_load_errors: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -120,7 +121,7 @@ impl WakelineService {
         let rules = store.list_rules()?;
         let rule_states = store.load_all_rule_states()?;
         let mut engine = CorrelationEngine::new();
-        engine.load_rules(&rules, &rule_states)?;
+        engine.load_rules(&rules, &rule_states);
 
         let (intake_tx, intake_rx) =
             bounded_intake_queue(config.queue_capacity, config.drop_policy);
