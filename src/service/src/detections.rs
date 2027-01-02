@@ -70,7 +70,7 @@ impl WakelineService {
             now,
             summary: false,
         })?;
-        dry_run_rule(&rule, &resp.events)
+        dry_run_rule(&rule, &resp.events, now)
     }
 
     pub fn export_rule_pack(&self) -> Result<RulePack> {

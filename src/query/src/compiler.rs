@@ -71,6 +71,21 @@ fn compile_expr(
     }
 }
 
+fn severity_rank_sql() -> &'static str {
+    "(CASE e.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 \
+     WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END)"
+}
+
+fn severity_rank(value: &str, pos: usize) -> Result<i64> {
+    wakeline_core::Severity::parse(value)
+        .map(|severity| severity.rank())
+        .ok_or_else(|| WakelineError::QuerySyntax {
+            position: pos,
+            reason: format!("unknown severity '{value}'"),
+            fix: "Use informational, low, medium, high or critical.".to_string(),
+        })
+}
+
 fn sql_column_for_field(field: &str) -> &'static str {
     match field {
         "ts" => "e.event_ts_epoch",
@@ -164,6 +179,12 @@ fn compile_field_op(
                 "CAST(json_extract(e.fields_json, ?) AS TEXT) LIKE ? ESCAPE '\\'".to_string(),
             );
         }
+        if let Ok(num) = value.parse::<i64>() {
+            params.push(SqlParam::Int(num));
+            return Ok(format!(
+                "CAST(json_extract(e.fields_json, ?) AS REAL) {sql_op} ?"
+            ));
+        }
         params.push(SqlParam::Text(value.to_string()));
         return Ok(format!(
             "CAST(json_extract(e.fields_json, ?) AS TEXT) {sql_op} ?"
@@ -176,14 +197,11 @@ fn compile_field_op(
         return Ok(format!("{col} LIKE ? ESCAPE '\\'"));
     }
 
-    let normalized_val = if field == "severity" {
-        wakeline_core::Severity::parse(value)
-            .map(|s| s.as_str().to_string())
-            .unwrap_or_else(|| value.to_ascii_lowercase())
-    } else {
-        value.to_string()
-    };
-    params.push(SqlParam::Text(normalized_val));
+    if field == "severity" {
+        params.push(SqlParam::Int(severity_rank(value, pos)?));
+        return Ok(format!("{} {sql_op} ?", severity_rank_sql()));
+    }
+    params.push(SqlParam::Text(value.to_string()));
     Ok(format!("{col} {sql_op} ?"))
 }
 
@@ -220,6 +238,35 @@ fn compile_field_range(
         params.push(SqlParam::Int(lo));
         params.push(SqlParam::Int(hi));
         return Ok(format!("({col} >= ? AND {col} <= ?)"));
+    }
+    if field == "severity" {
+        params.push(SqlParam::Int(severity_rank(low, pos)?));
+        params.push(SqlParam::Int(severity_rank(high, pos)?));
+        let rank_sql = severity_rank_sql();
+        return Ok(format!("({rank_sql} >= ? AND {rank_sql} <= ?)"));
+    }
+    if let Some(json_key) = field.strip_prefix("fields.") {
+        let path = format!("$.{json_key}");
+        if let (Ok(lo), Ok(hi)) = (low.parse::<i64>(), high.parse::<i64>()) {
+            params.push(SqlParam::Text(path.clone()));
+            params.push(SqlParam::Int(lo));
+            params.push(SqlParam::Text(path));
+            params.push(SqlParam::Int(hi));
+            return Ok(
+                "(CAST(json_extract(e.fields_json, ?) AS REAL) >= ? AND \
+                 CAST(json_extract(e.fields_json, ?) AS REAL) <= ?)"
+                    .to_string(),
+            );
+        }
+        params.push(SqlParam::Text(path.clone()));
+        params.push(SqlParam::Text(low.to_string()));
+        params.push(SqlParam::Text(path));
+        params.push(SqlParam::Text(high.to_string()));
+        return Ok(
+            "(CAST(json_extract(e.fields_json, ?) AS TEXT) >= ? AND \
+             CAST(json_extract(e.fields_json, ?) AS TEXT) <= ?)"
+                .to_string(),
+        );
     }
     let col = sql_column_for_field(field);
     params.push(SqlParam::Text(low.to_string()));

@@ -393,7 +393,7 @@ impl WakelineService {
                 duplicate_count: 0,
                 is_demo,
             };
-            let hits = guard.engine.evaluate_event(&ev);
+            let hits = guard.engine.evaluate_event(&ev, now);
             for hit in hits {
                 if handle_fired_detection(&mut guard, &hit, is_demo, now)? {
                     alerts_raised += 1;

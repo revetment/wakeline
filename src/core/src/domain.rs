@@ -30,6 +30,16 @@ impl Severity {
         }
     }
 
+    pub fn rank(self) -> i64 {
+        match self {
+            Self::Informational => 0,
+            Self::Low => 1,
+            Self::Medium => 2,
+            Self::High => 3,
+            Self::Critical => 4,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Informational => "Informational",

@@ -107,14 +107,16 @@ fn match_field_op(
     if op == CompareOp::Eq && value.contains('*') {
         return wildcard_match(&actual, value);
     }
-    let expected = if field == "severity" {
-        wakeline_core::Severity::parse(value)
-            .map(|s| s.as_str().to_string())
-            .unwrap_or_else(|| value.to_ascii_lowercase())
-    } else {
-        value.to_string()
-    };
-    cmp_ord(actual.as_str(), expected.as_str(), op)
+    if field == "severity" {
+        return match wakeline_core::Severity::parse(value) {
+            Some(expected) => cmp_ord(event.severity.rank(), expected.rank(), op),
+            None => false,
+        };
+    }
+    if let (Ok(actual_num), Ok(expected_num)) = (actual.parse::<i64>(), value.parse::<i64>()) {
+        return cmp_ord(actual_num, expected_num, op);
+    }
+    cmp_ord(actual.as_str(), value, op)
 }
 
 fn cmp_ord<T: Ord>(a: T, b: T, op: CompareOp) -> bool {
