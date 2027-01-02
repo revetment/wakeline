@@ -63,7 +63,9 @@ fn secrets_are_absent_from_the_database_and_exports() {
     service
         .ingest_file("test", &log_path, None, Some(ParserKind::JsonLines), false)
         .expect("ingest log");
-    let found = service.search("*", None, None, None, 10, 0).expect("search");
+    let found = service
+        .search("*", None, None, None, 10, 0)
+        .expect("search");
     let stored = format!("{:?}", found.events);
     assert!(
         !stored.contains("hunter2"),

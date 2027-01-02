@@ -376,6 +376,29 @@ impl SqliteStore {
         }
     }
 
+    pub fn save_setting_json(&self, key: &str, json: &str, now: DateTime<Utc>) -> Result<()> {
+        self.conn
+            .execute(
+                "INSERT INTO settings (key, value_json, updated_at)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
+                params![key, json, now.to_rfc3339()],
+            )
+            .map_err(map_sql_err)?;
+        Ok(())
+    }
+
+    pub fn load_setting_json(&self, key: &str) -> Result<Option<String>> {
+        self.conn
+            .query_row(
+                "SELECT value_json FROM settings WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(map_sql_err)
+    }
+
     pub fn clear_demo_data(&mut self) -> Result<u64> {
         let tx = self.conn.transaction().map_err(map_sql_err)?;
         let mut removed: usize = 0;
